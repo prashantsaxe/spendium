@@ -291,9 +291,7 @@ async function ingest(
                 fingerprint: fingerprints[i]!,
               })),
             )
-            .onConflictDoNothing({
-              target: [transactions.userId, transactions.fingerprint],
-            })
+            .onConflictDoNothing()
             .returning();
 
     return { row, inserted };
