@@ -16,6 +16,11 @@ export interface UploadResult {
   /** Sanitised text, for the "what we read" disclosure. */
   text: string;
   transactions: Transaction[];
+  /** Deduplication summary for overlapping monthly statements. */
+  dedup?: {
+    insertedCount: number;
+    skippedDuplicates: number;
+  };
   /** How well the table checked out against its own balances and totals. */
   parseWarnings?: ParseWarnings;
 }

@@ -21,10 +21,10 @@ export function Panel({
   return (
     <section
       aria-label={title}
-      className={cn('flex min-w-0 flex-col rounded-lg border border-border bg-surface p-4 lg:p-5', className)}
+      className={cn('surface-card flex min-w-0 flex-col rounded-lg border border-border bg-surface p-4 lg:p-5', className)}
     >
       <header className="mb-4 flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-[14px] font-medium">{title}</h2>
+        <h2 className="text-[13.5px] font-medium tracking-[-0.01em] text-foreground/95">{title}</h2>
         {action}
       </header>
       {children}

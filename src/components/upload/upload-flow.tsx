@@ -420,6 +420,12 @@ function Summary({
         {rows.length - matched} by the categoriser
         {review.needsReview > 0 && <>, {review.needsReview} it couldn’t place</>}
       </p>
+      {phase.result.dedup && phase.result.dedup.skippedDuplicates > 0 && (
+        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-border bg-raised/60 px-2.5 py-0.5 text-[12px] text-muted-foreground tabular-nums">
+          {phase.result.dedup.skippedDuplicates}{' '}
+          {phase.result.dedup.skippedDuplicates === 1 ? 'duplicate row' : 'duplicate rows'} skipped automatically
+        </p>
+      )}
       {warning && (
         <p role="status" className="mt-2 max-w-md text-[13px] text-accent">
           {warning}

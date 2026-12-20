@@ -56,7 +56,7 @@ export function KpiRow() {
 
   return (
     <section aria-label="Totals for this period" className="mb-6">
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-4">
+      <div className="surface-card grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-4">
         <Kpi label="Income" value={k.income}>
           {k.incomeCount > 0
             ? plural(k.incomeCount, 'credit')
@@ -112,11 +112,11 @@ function Kpi({
 }) {
   const { ref, whole, paise } = useLiveNumber(value);
   return (
-    <div className="bg-surface px-4 py-4 lg:px-5 lg:py-5">
-      <p className="text-[13px] text-muted-foreground">{label}</p>
+    <div className="bg-surface px-4 py-4 transition-colors duration-[var(--duration-quick)] hover:bg-raised/45 lg:px-5 lg:py-5">
+      <p className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-muted-foreground">{label}</p>
       <p
         ref={ref}
-        className="figure mt-1.5 text-[26px] leading-none lg:text-[32px]"
+        className="figure mt-2 text-[26px] leading-none lg:text-[32px]"
         aria-label={formatInr(value)}
       >
         <motion.span>{whole}</motion.span>

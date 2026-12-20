@@ -1,20 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk, Newsreader } from "next/font/google";
+import { DM_Sans, Fraunces, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-/** UI face: a warm, slightly humanist grotesk with good tabular figures. */
-const hanken = Hanken_Grotesk({
-  variable: "--font-hanken",
+/** UI face: clean, warm geometric-humanist sans with crisp legibility. */
+const dmSans = DM_Sans({
+  variable: "--font-dm-sans",
   subsets: ["latin"],
 });
 
-/** Display face: an optical-size serif for amounts and page titles — the
- * "ledger" voice. Used sparingly; everything else is Hanken. */
-const newsreader = Newsreader({
-  variable: "--font-newsreader",
+/** Display face: bold warm optical-size serif for amounts and titles. */
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
   subsets: ["latin"],
-  axes: ["opsz"],
+  axes: ["opsz", "SOFT"],
+});
+
+/** Mono face: crisp tabular monospace for UPI narrations, rule patterns,
+ * redaction demos, and raw statement previews. */
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
@@ -24,14 +30,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0d1513",
+  themeColor: "#09090b",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`dark ${hanken.variable} ${newsreader.variable} h-full antialiased`}
+      className={`dark ${dmSans.variable} ${fraunces.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>

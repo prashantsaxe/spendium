@@ -1,35 +1,24 @@
 import { cn } from 'cn';
 
-/** The Spendium mark: three ledger rulings, the last one short and in brass,
- * an entry being written. Not a letter in a square. */
+/** Minimal Spendium mark: three clean lines, the last in emerald. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       fill="none"
       aria-hidden
       className={cn('size-5', className)}
     >
-      <rect
-        x="2.75"
-        y="2.75"
-        width="14.5"
-        height="14.5"
-        rx="4"
-        stroke="currentColor"
-        strokeOpacity="0.35"
-        strokeWidth="1.5"
-      />
       <path
-        d="M6.5 7.5h7M6.5 10.25h7"
+        d="M4.5 7.5h15M4.5 12h15"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="2"
         strokeLinecap="round"
       />
       <path
-        d="M6.5 13h3.5"
+        d="M4.5 16.5h8"
         stroke="var(--brass)"
-        strokeWidth="1.5"
+        strokeWidth="2"
         strokeLinecap="round"
       />
     </svg>
@@ -40,10 +29,10 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'font-display text-[19px] leading-none tracking-[-0.01em]',
+        'font-display text-[19px] leading-none tracking-[-0.025em]',
         className,
       )}
-      style={{ fontVariationSettings: '"opsz" 36' }}
+      style={{ fontVariationSettings: '"opsz" 36, "SOFT" 40', fontWeight: 500 }}
     >
       Spendium
     </span>

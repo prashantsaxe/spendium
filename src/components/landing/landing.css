@@ -36,20 +36,20 @@
   );
 }
 
-/* A low lamp over the desk, behind the product shot. */
+/* A crisp emerald glow over obsidian, behind the product shot. */
 .landing .lp-lamp {
   background: radial-gradient(
-    ellipse 50% 50% at 50% 50%,
-    color-mix(in oklab, var(--brass) 10%, transparent),
+    ellipse 55% 50% at 50% 45%,
+    color-mix(in oklab, var(--brass) 16%, transparent),
     transparent 70%
   );
 }
 
 .landing .lp-display {
   font-family: var(--font-display);
-  font-variation-settings: "opsz" 72;
-  letter-spacing: -0.025em;
-  font-weight: 400;
+  font-variation-settings: "opsz" 96, "SOFT" 50;
+  letter-spacing: -0.03em;
+  font-weight: 450;
 }
 
 .landing .lp-eyebrow {
