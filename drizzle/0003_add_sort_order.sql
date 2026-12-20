@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "sort_order" double precision;

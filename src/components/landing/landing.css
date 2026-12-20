@@ -1,0 +1,266 @@
+/* Landing page only. Everything is scoped under `.landing` so nothing here can
+   leak into the dashboard; all colours come from the "Ledger at night" tokens
+   in globals.css. */
+
+.landing {
+  --lp-gutter: clamp(20px, 5vw, 56px);
+  --lp-max: 1180px;
+  font-size: 15px;
+}
+
+/* Ledger paper: faint horizontal rulings that fade out downward. The motif of
+   the whole product, used only behind the hero and the closing CTA. */
+.landing .lp-ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    color-mix(in oklab, var(--rule) 70%, transparent) 31px,
+    color-mix(in oklab, var(--rule) 70%, transparent) 32px
+  );
+  mask-image: radial-gradient(
+    ellipse 70% 60% at 50% 0%,
+    black 0%,
+    transparent 75%
+  );
+}
+
+/* The ledger's margin rule: one brass hairline. */
+.landing .lp-margin-rule {
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in oklab, var(--brass) 55%, transparent) 20%,
+    color-mix(in oklab, var(--brass) 55%, transparent) 80%,
+    transparent
+  );
+}
+
+/* A low lamp over the desk, behind the product shot. */
+.landing .lp-lamp {
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    color-mix(in oklab, var(--brass) 10%, transparent),
+    transparent 70%
+  );
+}
+
+.landing .lp-display {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 72;
+  letter-spacing: -0.025em;
+  font-weight: 400;
+}
+
+.landing .lp-eyebrow {
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  font-weight: 500;
+}
+
+/* Product shots float, so they're the one place that gets a shadow. */
+.landing .lp-window {
+  box-shadow:
+    0 1px 0 0 rgb(255 255 255 / 0.05) inset,
+    0 40px 80px -24px rgb(0 0 0 / 0.7),
+    0 0 0 1px var(--rule);
+}
+
+.landing .lp-fade-bottom {
+  mask-image: linear-gradient(to bottom, black 70%, transparent);
+}
+
+/* Blinking caret in the demo composer. */
+@keyframes lp-caret { 50% { opacity: 0; } }
+.landing .lp-caret {
+  animation: lp-caret 1s steps(1) infinite;
+}
+
+/* Redaction bar that wipes over personal details. */
+@keyframes lp-redact {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.landing .lp-redact {
+  transform-origin: left;
+  animation: lp-redact 600ms var(--ease-smooth-out) both;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .landing .lp-caret,
+  .landing .lp-redact {
+    animation: none;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   transitions.dev snippets (verbatim CSS, tokens set for the ledger theme)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.landing {
+  /* 15 · Shimmer text: copilot "thinking" line */
+  --shimmer-dur: 2000ms;
+  --shimmer-base: var(--graphite-dim);
+  --shimmer-highlight: var(--paper);
+  --shimmer-band: 400%;
+  --shimmer-ease: linear;
+
+  /* 30 · Streaming text: copilot answer */
+  --stream-gap: 60ms;
+  --stream-fade: 350ms;
+  --stream-blur: 1px;
+  --stream-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 21 · Accordion: FAQ */
+  --acc-expand: 250ms;
+  --acc-collapse: 250ms;
+  --acc-chevron: 250ms;
+  --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 24 · Learn more hover: CTA chevrons */
+  --learn-shift: 2px;
+  --learn-spread: 8deg;
+  --learn-in: 350ms;
+  --learn-out: 350ms;
+  --learn-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 18 · Texts reveal: hero copy */
+  --stagger-dur: 500ms;
+  --stagger-distance: 12px;
+  --stagger-stagger: 40ms;
+  --stagger-blur: 3px;
+  --stagger-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 15 · Shimmer text */
+.t-shimmer {
+  position: relative;
+  display: inline-block;
+  color: var(--shimmer-base);
+}
+.t-shimmer::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent          0%,
+    transparent         40%,
+    var(--shimmer-highlight) 50%,
+    transparent         60%,
+    transparent        100%
+  );
+  background-size: var(--shimmer-band) 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: t-shimmer var(--shimmer-dur) var(--shimmer-ease) infinite;
+}
+@keyframes t-shimmer {
+  0%   { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
+
+/* 30 · Streaming text */
+.t-stream-w {
+  opacity: 0;
+  filter: blur(var(--stream-blur));
+  transition:
+    opacity var(--stream-fade) var(--stream-ease),
+    filter var(--stream-fade) var(--stream-ease);
+}
+.t-stream-w.is-in {
+  opacity: 1;
+  filter: blur(0);
+}
+
+/* 21 · Accordion */
+.t-acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--acc-collapse) var(--acc-ease);
+}
+.t-acc[data-open="true"] .t-acc-panel {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--acc-expand) var(--acc-ease);
+}
+.t-acc-panel-inner {
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    opacity var(--acc-collapse) var(--acc-ease),
+    filter var(--acc-collapse) var(--acc-ease);
+}
+.t-acc[data-open="true"] .t-acc-panel-inner {
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    opacity var(--acc-expand) var(--acc-ease),
+    filter var(--acc-expand) var(--acc-ease);
+}
+.t-acc-chevron {
+  display: inline-flex;
+  transform: scaleY(1);
+  transform-origin: center;
+  transition: transform var(--acc-chevron) var(--acc-ease);
+}
+.t-acc-chevron path { vector-effect: non-scaling-stroke; }
+.t-acc[data-open="true"] .t-acc-chevron {
+  transform: scaleY(-1);
+}
+
+/* 24 · Learn more hover (hover gated to real pointers, per Emil) */
+.t-learn-chevron {
+  display: inline-flex;
+  transform: translateX(0);
+  transition: transform var(--learn-out) var(--learn-ease);
+}
+.t-learn-arm {
+  transform-box: view-box;
+  transform-origin: 10px 8px;
+  vector-effect: non-scaling-stroke;
+  transition: transform var(--learn-out) var(--learn-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-learn:hover .t-learn-chevron { transform: translateX(var(--learn-shift)); transition-duration: var(--learn-in); }
+  .t-learn:hover .t-learn-arm { transition-duration: var(--learn-in); }
+  .t-learn:hover .t-learn-arm-top { transform: rotate(var(--learn-spread)); }
+  .t-learn:hover .t-learn-arm-bot { transform: rotate(calc(var(--learn-spread) * -1)); }
+}
+
+/* 18 · Texts reveal (extended to 4 lines for the hero) */
+.t-stagger-line {
+  display: block;
+  opacity: 0;
+  transform: translateY(var(--stagger-distance));
+  filter: blur(var(--stagger-blur));
+  transition:
+    opacity   var(--stagger-dur) var(--stagger-ease),
+    transform var(--stagger-dur) var(--stagger-ease),
+    filter    var(--stagger-dur) var(--stagger-ease);
+  will-change: transform, opacity, filter;
+}
+.t-stagger-line--2 { transition-delay: var(--stagger-stagger); }
+.t-stagger-line--3 { transition-delay: calc(var(--stagger-stagger) * 3); }
+.t-stagger-line--4 { transition-delay: calc(var(--stagger-stagger) * 5); }
+
+.t-stagger.is-shown .t-stagger-line {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-shimmer::before { animation: none !important; }
+  .t-stream-w { transition: none !important; filter: none !important; opacity: 1 !important; }
+  .t-acc-panel, .t-acc-panel-inner, .t-acc-chevron { transition: none !important; }
+  .t-learn-chevron, .t-learn-arm { transition: none !important; }
+  .t-stagger-line { transition: none !important; }
+}
