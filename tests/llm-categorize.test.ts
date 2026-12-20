@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildFewShotExamples,
   buildLlmPayload,
   buildPrompt,
   buildRawLogLine,
+  DEFAULT_FEW_SHOT_EXAMPLES,
   llmResultSchema,
   LLM_RAW_LOG_PREFIX,
   mergeLlmResults,
@@ -157,7 +159,8 @@ test('buildPrompt: includes fixed category list, batch size, few-shot placeholde
   assert.match(prompt, /exactly 1 elements/);
   assert.match(prompt, /\{"elements": \[\.\.\.\]\}/);
   assert.match(prompt, /"high" \| "medium" \| "low"/);
-  assert.match(prompt, /PLACEHOLDER/);
+  assert.match(prompt, /Example categorizations:/);
+  assert.doesNotMatch(prompt, /PLACEHOLDER/);
   assert.match(prompt, /GROWW -> Trading & Investments/);
   assert.match(prompt, new RegExp(`0\\. \\[credit ₹${needsLlmB.amount.toFixed(2)}\\] UPIAR/9/DR/Blinkit`));
   assert.match(prompt, /answer "Unknown" with confidence "low"/);
@@ -214,3 +217,30 @@ test('buildRawLogLine: quotes/newlines/escapes in raw text round-trip', () => {
   );
   assert.equal(parsed.text, raw);
 });
+
+test('buildFewShotExamples falls back to defaults when no eligible rules exist', () => {
+  assert.equal(buildFewShotExamples(), DEFAULT_FEW_SHOT_EXAMPLES.join('\n'));
+  assert.equal(buildFewShotExamples([]), DEFAULT_FEW_SHOT_EXAMPLES.join('\n'));
+  assert.equal(
+    buildFewShotExamples([
+      { vendorPattern: 'dad', category: 'Peer Transfers', mode: 'ask' },
+      { vendorPattern: 'foo', category: 'Food & Grocery', alternates: ['Transport'] },
+    ]),
+    DEFAULT_FEW_SHOT_EXAMPLES.join('\n'),
+  );
+});
+
+test('buildFewShotExamples formats confirmed rules and caps output at 8', () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({
+    vendorPattern: `vendor${i}`,
+    category: 'Food & Grocery' as const,
+    direction: i === 0 ? ('credit' as const) : ('any' as const),
+    confidence: 1,
+    alternates: [],
+  }));
+  const lines = buildFewShotExamples(many).split('\n');
+  assert.equal(lines.length, 8);
+  assert.equal(lines[0], 'VENDOR0 (credit) -> Food & Grocery');
+  assert.equal(lines[1], 'VENDOR1 -> Food & Grocery');
+});
+

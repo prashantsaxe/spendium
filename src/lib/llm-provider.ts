@@ -7,6 +7,11 @@ import {
   type LanguageModel,
   type LanguageModelMiddleware,
 } from 'ai';
+import {
+  emitLlmTelemetry,
+  estimateCostUsd,
+  extractTokenUsage,
+} from './llm-telemetry';
 
 export type ResolvedProvider = {
   name: string;
@@ -308,15 +313,28 @@ export async function withLlmFallback<T>(
   let lastError: unknown;
   for (let i = 0; i < chain.length; i += 1) {
     const provider = chain[i];
+    const startedAt = Date.now();
     try {
       const result = await fn(createProviderModel(provider), provider);
-      if (process.env.NODE_ENV !== 'production') {
-        console.log(
-          `[llm] ${label}: served by ${provider.name} (${provider.model})`,
-        );
-      }
+      const durationMs = Date.now() - startedAt;
+      const { inputTokens, outputTokens } = extractTokenUsage(result);
+      emitLlmTelemetry({
+        label,
+        provider: provider.name,
+        model: provider.model,
+        attempt: i + 1,
+        fallbackUsed: i > 0,
+        durationMs,
+        outcome: 'success',
+        ...(inputTokens !== undefined ? { inputTokens } : {}),
+        ...(outputTokens !== undefined ? { outputTokens } : {}),
+        ...(estimateCostUsd(provider.model, inputTokens, outputTokens) !== undefined
+          ? { estimatedCostUsd: estimateCostUsd(provider.model, inputTokens, outputTokens) }
+          : {}),
+      });
       return result;
     } catch (error) {
+      const durationMs = Date.now() - startedAt;
       if (process.env.LLM_DEBUG === '1') {
         const first =
           error instanceof RetryError && error.errors.length > 0
@@ -333,15 +351,33 @@ export async function withLlmFallback<T>(
         }
       }
       const schemaInvalid = error instanceof NoObjectGeneratedError;
-      if (!schemaInvalid && !isTransientProviderError(error)) throw error;
+      const errorStatus = schemaInvalid ? 'schema-invalid' : describeStatus(error);
+      if (!schemaInvalid && !isTransientProviderError(error)) {
+        emitLlmTelemetry({
+          label,
+          provider: provider.name,
+          model: provider.model,
+          attempt: i + 1,
+          fallbackUsed: i > 0,
+          durationMs,
+          outcome: 'error',
+          errorStatus,
+        });
+        throw error;
+      }
       lastError = error;
       const next = chain[i + 1];
+      emitLlmTelemetry({
+        label,
+        provider: provider.name,
+        model: provider.model,
+        attempt: i + 1,
+        fallbackUsed: i > 0,
+        durationMs,
+        outcome: next ? 'fallback' : 'error',
+        errorStatus,
+      });
       if (!next) break;
-      console.warn(
-        schemaInvalid
-          ? `[llm] ${label}: ${provider.name} schema-invalid reply — falling back to ${next.name}`
-          : `[llm] ${label}: ${provider.name} transient failure (${describeStatus(error)}) — falling back to ${next.name}`,
-      );
     }
   }
   throw lastError;

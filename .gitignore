@@ -40,4 +40,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-/tests/fixtures/
+/tests/fixtures/*
+!/tests/fixtures/eval-statements.json

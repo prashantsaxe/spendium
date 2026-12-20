@@ -29,6 +29,7 @@ function row(overrides: Partial<Transaction> & { amount: number; type: 'debit' |
     userNotes: null,
     sortOrder: null,
     settlementId: null,
+    fingerprint: null,
     ...overrides,
   };
 }

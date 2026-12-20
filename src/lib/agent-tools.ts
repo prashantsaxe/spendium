@@ -14,6 +14,7 @@ import {
   type ScopeOperation,
 } from './agent-plan';
 import { CATEGORIES, type CategoryType } from './categories';
+import { detectAnomalies } from './anomalies';
 import { normalizeMatchKey } from './parse-statement';
 import { sanitizeForLlm } from './sanitize-for-llm';
 import { settlementProblem } from './settlement-request';
@@ -404,6 +405,26 @@ export function createAgentTools(ctx: AgentToolContext) {
       }),
   });
 
+  const detectAnomaliesTool = tool({
+    description:
+      'Run deterministic code-computed anomaly checks on the user’s transactions: duplicate charges within 48h, recurring monthly subscriptions, and per-category spend outliers (modified z-score). Never invent anomaly figures — report only what this tool returns.',
+    inputSchema: z.object({}),
+    execute: async () =>
+      serialized(async () => {
+        const rows = await loadScopeRows(ctx);
+        const report = detectAnomalies(rows);
+        return JSON.stringify({
+          totalCount: report.totalCount,
+          duplicates: report.duplicates.slice(0, 15),
+          subscriptions: report.subscriptions.slice(0, 15),
+          outliers: report.outliers.slice(0, 15).map((o) => ({
+            ...o,
+            particulars: safeParticulars(o),
+          })),
+        });
+      }),
+  });
+
   return {
     create_rule: createRule,
     apply_bulk_edit: applyBulkEdit,
@@ -412,6 +433,7 @@ export function createAgentTools(ctx: AgentToolContext) {
     flag_for_review: flagForReview,
     bulk_categorize: bulkCategorize,
     settle_transactions: settleTransactions,
+    detect_anomalies: detectAnomaliesTool,
   };
 }
 

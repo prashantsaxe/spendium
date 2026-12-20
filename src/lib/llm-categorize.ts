@@ -144,22 +144,71 @@ export function mergeLlmResults(
 }
 
 /**
- * PLACEHOLDER few-shot set — hardcoded example categorizations using vendors
- * from the real test fixture. Replace with real per-user confirmed
- * categorizations once Phase 3 (rule management / user corrections) exists.
+ * Default few-shot set used only when a user has no confirmed rules yet.
  */
-const FEW_SHOT_EXAMPLES = [
+export const DEFAULT_FEW_SHOT_EXAMPLES = [
   'GROWW -> Trading & Investments',
   'Blinkit -> Food & Grocery',
   'Flipkart -> General Shopping & Electronics',
   'IRCTC -> Travel & Trips',
   'SWIGGY -> Food & Grocery',
-].join('\n');
+];
 
-export function buildPrompt(payload: readonly LlmPayloadRow[]): string {
+export interface FewShotRule {
+  vendorPattern: string;
+  category: CategoryType;
+  confidence?: number;
+  alternates?: readonly string[];
+  direction?: 'any' | 'debit' | 'credit';
+  mode?: 'categorize' | 'ask';
+}
+
+const MAX_FEW_SHOT_RULES = 8;
+
+/**
+ * Build dynamic few-shot examples from the user's confirmed, non-conflicting
+ * rules so the model adapts to their personal merchants over time. Only
+ * pre-normalized patterns + enum categories are included (never raw notes).
+ */
+export function buildFewShotExamples(rules?: readonly FewShotRule[]): string {
+  if (!rules || rules.length === 0) {
+    return DEFAULT_FEW_SHOT_EXAMPLES.join('\n');
+  }
+  const eligible = rules
+    .filter(
+      (r) =>
+        r.vendorPattern.trim().length >= 3 &&
+        r.category !== 'Unknown' &&
+        r.mode !== 'ask' &&
+        (r.confidence ?? 1) >= 0.9 &&
+        (!r.alternates || r.alternates.every((a) => a === r.category)),
+    )
+    .slice(0, MAX_FEW_SHOT_RULES);
+
+  if (eligible.length === 0) {
+    return DEFAULT_FEW_SHOT_EXAMPLES.join('\n');
+  }
+  return eligible
+    .map((r) => {
+      const dir =
+        r.direction && r.direction !== 'any' ? ` (${r.direction})` : '';
+      return `${r.vendorPattern.toUpperCase()}${dir} -> ${r.category}`;
+    })
+    .join('\n');
+}
+
+export function buildPrompt(
+  payload: readonly LlmPayloadRow[],
+  rules?: readonly FewShotRule[],
+): string {
   const list = payload
     .map((row) => `${row.i}. [${row.type} ₹${row.amount.toFixed(2)}] ${row.description}`)
     .join('\n');
+  const examples = buildFewShotExamples(rules);
+  const exampleHeading =
+    rules && rules.some((r) => r.vendorPattern.trim().length >= 3 && r.mode !== 'ask' && r.category !== 'Unknown')
+      ? 'Example categorizations (from your confirmed rules):'
+      : 'Example categorizations:';
   return `Categorize bank transactions into exactly one category from this fixed list:
 ${CATEGORIES.join(', ')}
 
@@ -175,8 +224,8 @@ Confidence: "high" when the description clearly implies the category; "medium" w
 
 Tags: 0 to 3 short labels (merchant/channel), no personal data.
 
-Example categorizations (PLACEHOLDER set — swap for real confirmed rules later):
-${FEW_SHOT_EXAMPLES}
+${exampleHeading}
+${examples}
 
 Transactions:
 ${list}`;
@@ -225,6 +274,7 @@ export function buildRawLogLine(info: {
  */
 export async function categorizeTransactions(
   transactions: readonly MatchedTransaction[],
+  rules?: readonly FewShotRule[],
 ): Promise<MatchedTransaction[]> {
   const payload = buildLlmPayload(transactions);
   if (payload.length === 0) {
@@ -248,7 +298,7 @@ export async function categorizeTransactions(
             minItems: payload.length,
             maxItems: payload.length,
           }),
-          prompt: buildPrompt(payload),
+          prompt: buildPrompt(payload, rules),
           // Per-provider retries as in the chat route — exhausted retries fall
           // through withLlmFallback to the next provider (see llm-provider.ts).
           maxRetries: provider.retries,

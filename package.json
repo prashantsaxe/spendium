@@ -15,7 +15,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --import tsx scripts/migrate.ts",
     "db:seed": "node --env-file=.env --import tsx scripts/seed.ts",
-    "db:cleanup-expired": "node --env-file=.env --import tsx scripts/cleanup-expired.ts"
+    "db:cleanup-expired": "node --env-file=.env --import tsx scripts/cleanup-expired.ts",
+    "eval": "node --env-file-if-exists=.env --import tsx scripts/eval.ts"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.59",

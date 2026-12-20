@@ -36,6 +36,13 @@
       "when": 1797271870201,
       "tag": "0004_settlements_and_rule_modes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797755400000,
+      "tag": "0005_dedup_hashes",
+      "breakpoints": true
     }
   ]
 }

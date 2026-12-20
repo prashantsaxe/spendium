@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { CategoryType } from '../../lib/categories';
 import { user } from './auth';
@@ -14,19 +15,26 @@ export type TransactionType = 'debit' | 'credit';
 export type RuleDirection = 'any' | 'debit' | 'credit';
 export type RuleMode = 'categorize' | 'ask';
 
-export const statements = pgTable('statements', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  uploadedAt: timestamp('uploaded_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  rawTextExpiresAt: timestamp('raw_text_expires_at', {
-    withTimezone: true,
-  }).notNull(),
-  rawText: text('raw_text'),
-});
+export const statements = pgTable(
+  'statements',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    uploadedAt: timestamp('uploaded_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    rawTextExpiresAt: timestamp('raw_text_expires_at', {
+      withTimezone: true,
+    }).notNull(),
+    rawText: text('raw_text'),
+    fileHash: text('file_hash'),
+  },
+  (table) => [
+    uniqueIndex('statements_user_id_file_hash_idx').on(table.userId, table.fileHash),
+  ],
+);
 
 /**
  * Money passed through the user: a credit (Dad sends ₹900) and the debits it
@@ -73,11 +81,13 @@ export const transactions = pgTable(
     settlementId: text('settlement_id').references(() => settlements.id, {
       onDelete: 'set null',
     }),
+    fingerprint: text('fingerprint'),
   },
   (table) => [
     index('transactions_user_id_date_idx').on(table.userId, table.date),
     index('transactions_statement_id_idx').on(table.statementId),
     index('transactions_settlement_id_idx').on(table.settlementId),
+    uniqueIndex('transactions_user_id_fingerprint_idx').on(table.userId, table.fingerprint),
   ],
 );
 

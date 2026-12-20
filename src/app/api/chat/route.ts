@@ -18,6 +18,11 @@ import {
 import { CATEGORIES, type CategoryType } from '@/lib/categories';
 import { auth } from '@/lib/auth';
 import { sanitizeForLlm } from '@/lib/sanitize-for-llm';
+import {
+  CHAT_RATE_LIMIT,
+  defaultRateLimitStore,
+  rateLimitResponse,
+} from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -84,6 +89,17 @@ export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) {
     return Response.json({ error: 'Not signed in.' }, { status: 401 });
+  }
+  const limit = defaultRateLimitStore.consume(
+    `chat:${session.user.id}`,
+    CHAT_RATE_LIMIT.limit,
+    CHAT_RATE_LIMIT.windowMs,
+  );
+  if (!limit.allowed) {
+    return rateLimitResponse(
+      limit,
+      'Chat rate limit reached (30 messages per minute). Please wait a moment.',
+    );
   }
 
   let body: unknown;

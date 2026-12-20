@@ -119,8 +119,8 @@ function Principles() {
     },
     {
       icon: ShieldCheck,
-      title: 'Amounts never leave',
-      body: 'The model sees a cleaned description and whether money went in or out. Not the amount, not the date.',
+      title: 'Identifiers never leave',
+      body: 'The model sees a cleaned description, direction, and amount. Account numbers, dates, and phone/UPI handles are stripped first.',
     },
   ];
   return (

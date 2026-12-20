@@ -6,7 +6,13 @@ import { matchRules } from '@/lib/match-rules';
 import { parseStatement, StatementLayoutError } from '@/lib/parse-statement';
 import { extractText, IngestionError, RAW_TEXT_TTL_DAYS } from '@/lib/pdf-extract';
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/lib/upload-client';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { computeFileHash, computeTransactionFingerprints } from '@/lib/dedup';
+import {
+  defaultRateLimitStore,
+  rateLimitResponse,
+  UPLOAD_RATE_LIMIT,
+} from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -42,6 +48,17 @@ export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) {
     return Response.json({ error: 'Not signed in.' }, { status: 401 });
+  }
+  const limit = defaultRateLimitStore.consume(
+    `upload:${session.user.id}`,
+    UPLOAD_RATE_LIMIT.limit,
+    UPLOAD_RATE_LIMIT.windowMs,
+  );
+  if (!limit.allowed) {
+    return rateLimitResponse(
+      limit,
+      'Upload limit reached (10 statements per hour). Please try again later.',
+    );
   }
 
   let form: FormData;
@@ -128,6 +145,18 @@ async function ingest(
   emit: (stage: UploadStage) => void,
 ) {
   emit({ stage: 'reading' });
+  const fileHash = computeFileHash(bytes);
+  const [duplicateStatement] = await db
+    .select({ id: statements.id })
+    .from(statements)
+    .where(and(eq(statements.userId, userId), eq(statements.fileHash, fileHash)));
+  if (duplicateStatement) {
+    throw new UploadFailure(
+      'This exact statement has already been uploaded.',
+      409,
+    );
+  }
+
   let extraction;
   try {
     extraction = await extractText(bytes);
@@ -183,7 +212,7 @@ async function ingest(
   });
   let categorized;
   try {
-    categorized = await categorizeTransactions(matched);
+    categorized = await categorizeTransactions(matched, userRules);
   } catch (error) {
     console.error('[ingest] LLM categorization failed:', error);
     throw new UploadFailure('Automatic categorization failed. Please try again.', 502);
@@ -200,51 +229,66 @@ async function ingest(
   );
 
   emit({ stage: 'saving', total: categorized.length });
-  const [row] = await db
-    .insert(statements)
-    .values({
-      id: crypto.randomUUID(),
-      userId,
-      rawText: parsed.text,
-      rawTextExpiresAt: new Date(
-        Date.now() + RAW_TEXT_TTL_DAYS * 24 * 60 * 60 * 1000,
-      ),
-    })
-    .returning();
+  const fingerprints = computeTransactionFingerprints(parsed.transactions);
+  const saved = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(statements)
+      .values({
+        id: crypto.randomUUID(),
+        userId,
+        fileHash,
+        rawText: parsed.text,
+        rawTextExpiresAt: new Date(
+          Date.now() + RAW_TEXT_TTL_DAYS * 24 * 60 * 60 * 1000,
+        ),
+      })
+      .returning();
 
-  if (!row) {
-    throw new UploadFailure('Failed to save the statement.', 500);
-  }
+    if (!row) {
+      throw new UploadFailure('Failed to save the statement.', 500);
+    }
 
-  const inserted: Transaction[] =
-    categorized.length === 0
-      ? []
-      : await db
-          .insert(transactions)
-          .values(
-            categorized.map((t) => ({
-              id: crypto.randomUUID(),
-              statementId: row.id,
-              userId,
-              date: t.date,
-              particulars: t.particulars,
-              amount: t.amount,
-              type: t.type,
-              category: t.category,
-              tags: t.tags,
-              isClarificationNeeded: t.isClarificationNeeded,
-              userNotes: t.userNotes,
-            })),
-          )
-          .returning();
+    const inserted: Transaction[] =
+      categorized.length === 0
+        ? []
+        : await tx
+            .insert(transactions)
+            .values(
+              categorized.map((t, i) => ({
+                id: crypto.randomUUID(),
+                statementId: row.id,
+                userId,
+                date: t.date,
+                particulars: t.particulars,
+                amount: t.amount,
+                type: t.type,
+                category: t.category,
+                tags: t.tags,
+                isClarificationNeeded: t.isClarificationNeeded,
+                userNotes: t.userNotes,
+                fingerprint: fingerprints[i]!,
+              })),
+            )
+            .onConflictDoNothing({
+              target: [transactions.userId, transactions.fingerprint],
+            })
+            .returning();
 
+    return { row, inserted };
+  });
+
+  const skippedDuplicates = categorized.length - saved.inserted.length;
   return {
-    id: row.id,
-    uploadedAt: row.uploadedAt,
-    rawTextExpiresAt: row.rawTextExpiresAt,
+    id: saved.row.id,
+    uploadedAt: saved.row.uploadedAt,
+    rawTextExpiresAt: saved.row.rawTextExpiresAt,
     totalPages: extraction.totalPages,
     text: parsed.text,
-    transactions: inserted,
+    transactions: saved.inserted,
+    dedup: {
+      insertedCount: saved.inserted.length,
+      skippedDuplicates,
+    },
     parseWarnings: {
       unbalancedRows: parsed.diagnostics.unbalancedRows.length,
       unreadRows: parsed.diagnostics.rowIssues.length,
