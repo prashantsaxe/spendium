@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeMatchKey, type ParseResult } from '../src/lib/parse-statement';
-import { parseUnionFixture } from './helpers/union-fixture';
+import { HAS_UNION_FIXTURE, parseUnionFixture, UNION_FIXTURE_SKIP } from './helpers/union-fixture';
 
-const result: ParseResult = parseUnionFixture();
+const fixtureTest = (name: string, fn: () => void) =>
+  test(name, { skip: UNION_FIXTURE_SKIP }, fn);
+
+const result: ParseResult = HAS_UNION_FIXTURE
+  ? parseUnionFixture()
+  : ({ rows: [], transactions: [], totals: {}, diagnostics: {} } as unknown as ParseResult);
 
 function dump(): string {
   return JSON.stringify(
@@ -19,7 +24,7 @@ function near(a: number, b: number): boolean {
 
 const bySi = new Map(result.rows.map((r) => [Number(r.reference), r]));
 
-test('parses 75 numbered entries: opening balance row read + 74 transactions in order', () => {
+fixtureTest('parses 75 numbered entries: opening balance row read + 74 transactions in order', () => {
   assert.equal(result.diagnostics.openingBalanceFrom, 'row');
   assert.equal(result.totals.opening, 28428.27);
   assert.equal(result.transactions.length, 74);
@@ -34,7 +39,7 @@ test('parses 75 numbered entries: opening balance row read + 74 transactions in 
   );
 });
 
-test('header recognised by meaning, rows centred around their date line', () => {
+fixtureTest('header recognised by meaning, rows centred around their date line', () => {
   assert.deepEqual(
     result.diagnostics.header.columns.map((c) => c.role),
     ['reference', 'date', 'narration', 'reference', 'debit', 'credit', 'balance'],
@@ -43,7 +48,7 @@ test('header recognised by meaning, rows centred around their date line', () => 
   assert.equal(result.diagnostics.order, 'oldest-first');
 });
 
-test('Rule 7: parsed totals match statement totals and balance walk has no divergence', () => {
+fixtureTest('Rule 7: parsed totals match statement totals and balance walk has no divergence', () => {
   assert.equal(result.verified, true, dump());
   assert.ok(near(result.totals.parsedDebits, 52582.76), dump());
   assert.ok(near(result.totals.parsedCredits, 33878.6), dump());
@@ -60,7 +65,7 @@ test('Rule 7: parsed totals match statement totals and balance walk has no diver
   assert.deepEqual(result.diagnostics.markerMismatches, [], dump());
 });
 
-test('row 23: inline + trailing fragment reassembled without separator', () => {
+fixtureTest('row 23: inline + trailing fragment reassembled without separator', () => {
   const r = bySi.get(23);
   assert.ok(r);
   assert.equal(r.date, '2026-09-07');
@@ -69,7 +74,7 @@ test('row 23: inline + trailing fragment reassembled without separator', () => {
   assert.equal(r.particulars, 'POS:FLIPKARTPAYMEN/GURGAON/625026004332');
 });
 
-test('row 39: fully inline narration, credit derived from balance delta alone (no DR/CR marker)', () => {
+fixtureTest('row 39: fully inline narration, credit derived from balance delta alone (no DR/CR marker)', () => {
   const r = bySi.get(39);
   assert.ok(r);
   assert.equal(r.date, '2026-09-16');
@@ -78,7 +83,7 @@ test('row 39: fully inline narration, credit derived from balance delta alone (n
   assert.equal(r.particulars, 'UPI 110666618047 DT');
 });
 
-test('row 45: wrap-around credit keeps full lines including ARN prefix', () => {
+fixtureTest('row 45: wrap-around credit keeps full lines including ARN prefix', () => {
   const r = bySi.get(45);
   assert.ok(r);
   assert.equal(r.date, '2026-09-17');
@@ -87,7 +92,7 @@ test('row 45: wrap-around credit keeps full lines including ARN prefix', () => {
   assert.equal(r.particulars, 'UPIAB/626099880816/CR/BROKENTU/CITI/setuverify@cit');
 });
 
-test('row 73: inline bank charge, debit from balance delta', () => {
+fixtureTest('row 73: inline bank charge, debit from balance delta', () => {
   const r = bySi.get(73);
   assert.ok(r);
   assert.equal(r.date, '2026-09-24');
@@ -96,7 +101,7 @@ test('row 73: inline bank charge, debit from balance delta', () => {
   assert.equal(r.particulars, 'Sms Charges For Sept Qtr ,2026');
 });
 
-test('wrapped lines between rows go to the right neighbour', () => {
+fixtureTest('wrapped lines between rows go to the right neighbour', () => {
   assert.equal(bySi.get(38)?.particulars, 'UPIAR/625865239011/DR/Jaimata/YESB/ q607384895@yb');
   assert.equal(bySi.get(40)?.particulars, 'UPIAR/822676372596/DR/lazypay/UTIB/lazypay.payu@a');
   assert.equal(bySi.get(72)?.particulars, 'UPIAR/626706086632/DR/AKASHKU/IPOS/ 7858091702@ax');
@@ -105,7 +110,7 @@ test('wrapped lines between rows go to the right neighbour', () => {
   assert.equal(bySi.get(37)?.particulars, 'REFUND/625026004332/6080437020');
 });
 
-test('multi-line wrap and page-break reassembly across artifacts', () => {
+fixtureTest('multi-line wrap and page-break reassembly across artifacts', () => {
   assert.equal(bySi.get(3)?.particulars, 'UPIAR/135634641865/DR/GROWW IN/HDFC/groww.brk@vali');
   assert.equal(
     bySi.get(55)?.particulars,
@@ -114,7 +119,7 @@ test('multi-line wrap and page-break reassembly across artifacts', () => {
   assert.equal(bySi.get(5)?.particulars, 'UPIAR/661161078092/DR/Jaimata/YESB/ Q607384895@yb');
 });
 
-test('output shape: ISO dates, positive amounts, placeholder category/tags', () => {
+fixtureTest('output shape: ISO dates, positive amounts, placeholder category/tags', () => {
   for (const t of result.transactions) {
     assert.match(t.date, /^\d{4}-\d{2}-\d{2}$/);
     assert.ok(t.amount > 0);
@@ -126,7 +131,7 @@ test('output shape: ISO dates, positive amounts, placeholder category/tags', () 
   }
 });
 
-test('privacy: everything above the header is cut, whatever its height', () => {
+fixtureTest('privacy: everything above the header is cut, whatever its height', () => {
   // 6 fake personal-detail lines + the statement-period line.
   assert.equal(result.diagnostics.linesAboveHeader, 7);
   const kept = [result.text, ...result.rows.map((r) => r.particulars)].join('\n');
@@ -137,7 +142,7 @@ test('privacy: everything above the header is cut, whatever its height', () => {
   assert.match(result.text, /^SI Date Particulars Chq Num Withdrawal Deposit Balance/);
 });
 
-test('page artifacts and the footer never reach a row', () => {
+fixtureTest('page artifacts and the footer never reach a row', () => {
   for (const r of result.rows) {
     assert.doesNotMatch(r.particulars, /SI Date Particulars/);
     assert.doesNotMatch(r.particulars, /\d+ of \d+/);
@@ -146,17 +151,17 @@ test('page artifacts and the footer never reach a row', () => {
   assert.doesNotMatch(result.text, /OTHER ACCOUNT DETAILS|Registered office/);
 });
 
-test('counterparty: UPI /DR/ and /CR/ name segment (rows 5, 13)', () => {
+fixtureTest('counterparty: UPI /DR/ and /CR/ name segment (rows 5, 13)', () => {
   assert.equal(bySi.get(5)?.counterparty, 'Jaimata');
   assert.equal(bySi.get(13)?.counterparty, 'HARIOM');
 });
 
-test('counterparty: NEFT payee name (row 28); null when no name segment (row 39)', () => {
+fixtureTest('counterparty: NEFT payee name (row 28); null when no name segment (row 39)', () => {
   assert.equal(bySi.get(28)?.counterparty, 'GR0WW INVEST TECH PVTLTD');
   assert.equal(bySi.get(39)?.counterparty, null);
 });
 
-test('matchKey: lowercase alphanumeric-only, rule patterns normalize identically', () => {
+fixtureTest('matchKey: lowercase alphanumeric-only, rule patterns normalize identically', () => {
   for (const t of result.transactions) {
     assert.ok(t.matchKey.length > 0);
     assert.match(t.matchKey, /^[a-z0-9]+$/);

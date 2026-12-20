@@ -8,11 +8,11 @@ import {
 } from '../src/lib/match-rules';
 import { normalizeMatchKey } from '../src/lib/parse-statement';
 import type { ParsedTransaction } from '../src/lib/parse-statement';
-import { parseUnionFixture } from './helpers/union-fixture';
+import { HAS_UNION_FIXTURE, parseUnionFixture } from './helpers/union-fixture';
 
 // --- fixtures ----------------------------------------------------------------
 
-const parsed = parseUnionFixture();
+const parsed = HAS_UNION_FIXTURE ? parseUnionFixture() : null;
 
 interface SeedRow {
   id: string;

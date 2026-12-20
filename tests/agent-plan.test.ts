@@ -13,7 +13,7 @@ import {
   type RuleRecord,
   type SummaryRow,
 } from '../src/lib/agent-plan';
-import { parseUnionFixture } from './helpers/union-fixture';
+import { parseUnionFixture, UNION_FIXTURE_SKIP } from './helpers/union-fixture';
 
 function rule(overrides: Partial<RuleRecord>): RuleRecord {
   return {
@@ -119,7 +119,7 @@ test('filterTransactions: category, inclusive date bounds, needsReview', () => {
   assert.deepEqual(unflagged.map((r) => r.id), ['a', 'b', 'd']);
 });
 
-test('filterTransactions: vendor pattern uses normalizeMatchKey containment on real narration', () => {
+test('filterTransactions: vendor pattern uses normalizeMatchKey containment on real narration', { skip: UNION_FIXTURE_SKIP }, () => {
   const parsed = parseUnionFixture();
   const rows: SummaryRow[] = parsed.transactions.map((txn, i) => ({
     id: String(i),

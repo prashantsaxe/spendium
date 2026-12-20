@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sanitizeForLlm } from '../src/lib/sanitize-for-llm';
-import { parseUnionFixture } from './helpers/union-fixture';
+import { parseUnionFixture, UNION_FIXTURE_SKIP } from './helpers/union-fixture';
 
 test('DMRCUPI@mairte -> includes dmrcupi, no @ no long digit runs', () => {
   const out = sanitizeForLlm({ particulars: 'DMRCUPI@mairte' });
@@ -17,7 +17,7 @@ test('phone-handle and qr-handle cases', () => {
   assert.ok(out.includes('qr-handle') || out.toLowerCase().includes('q607384895') === false);
 });
 
-test('no raw handles or 9+ digit sequences survive in fixture', () => {
+test('no raw handles or 9+ digit sequences survive in fixture', { skip: UNION_FIXTURE_SKIP }, () => {
   const parsed = parseUnionFixture();
   for (const txn of parsed.transactions) {
     const out = sanitizeForLlm(txn);
