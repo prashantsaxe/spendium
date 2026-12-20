@@ -20,3 +20,15 @@ test('uploadErrorMessage: 502 says nothing was saved; 422 keeps the server reaso
   assert.match(uploadErrorMessage(502, 'x'), /wasn’t saved/);
   assert.equal(uploadErrorMessage(422, 'This PDF has no text layer.'), 'This PDF has no text layer.');
 });
+
+test('splitNdjson: preserves structured password error codes', () => {
+  const { events } = splitNdjson(
+    '{"stage":"error","status":422,"error":"Password needed","code":"PASSWORD_REQUIRED"}\n' +
+      '{"stage":"error","status":422,"error":"Wrong password","code":"INCORRECT_PASSWORD"}\n',
+  );
+  assert.deepEqual(events, [
+    { stage: 'error', status: 422, error: 'Password needed', code: 'PASSWORD_REQUIRED' },
+    { stage: 'error', status: 422, error: 'Wrong password', code: 'INCORRECT_PASSWORD' },
+  ]);
+});
+

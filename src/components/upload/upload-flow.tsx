@@ -1,11 +1,12 @@
 'use client';
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, Check, ChevronDown, FileText, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Eye, EyeOff, FileText, Lock, RotateCcw, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { reviewCounts } from '@/lib/dashboard';
 import { DURATION_BASE, EASE, EASE_BOUNCE } from '@/lib/motion';
 import { buildReviewQueue } from '@/lib/review-queue';
@@ -25,6 +26,7 @@ type Counts = { total?: number; matched?: number };
 
 type Phase =
   | { kind: 'idle' }
+  | { kind: 'password'; file: File; wrongPassword: boolean; message: string }
   | { kind: 'working'; file: File; stage: Stage; counts: Counts; startedAt: number }
   | { kind: 'done'; file: File; result: UploadResult; counts: Counts }
   | { kind: 'error'; file: File; error: UploadError; counts: Counts };
@@ -57,10 +59,10 @@ const STAGES: { key: Stage; label: string; during: string; detail: (c: Counts) =
 ];
 
 /**
- * Upload a statement: drop zone → real stages streamed from the server →
- * a summary that says what happened and what needs you. The wait is the
- * longest in the app (often 20–60s), so it narrates what is actually
- * happening, never a fake progress bar.
+ * Upload a statement: drop zone → optional password prompt (e.g. SBI PDFs) →
+ * real stages streamed from the server → a summary that says what happened
+ * and what needs you. The wait is the longest in the app (often 20–60s), so
+ * it narrates what is actually happening, never a fake progress bar.
  */
 export function UploadFlow({ onFinished }: { onFinished?: () => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
@@ -72,15 +74,19 @@ export function UploadFlow({ onFinished }: { onFinished?: () => void }) {
     };
   }, []);
 
-  const start = async (file: File) => {
+  const start = async (file: File, password?: string) => {
     const counts: Counts = {};
     setPhase({ kind: 'working', file, stage: 'reading', counts, startedAt: Date.now() });
     try {
-      const result = await uploadStatement(file, (event) => {
-        if ('total' in event) counts.total = event.total;
-        if ('matched' in event) counts.matched = event.matched;
-        setPhase((p) => (p.kind === 'working' ? { ...p, stage: event.stage, counts: { ...counts } } : p));
-      });
+      const result = await uploadStatement(
+        file,
+        (event) => {
+          if ('total' in event) counts.total = event.total;
+          if ('matched' in event) counts.matched = event.matched;
+          setPhase((p) => (p.kind === 'working' ? { ...p, stage: event.stage, counts: { ...counts } } : p));
+        },
+        password ? { password } : undefined,
+      );
       const app = useAppStore.getState();
       app.addTransactions(result.transactions);
       app.markChanged(result.transactions.map((t) => t.id));
@@ -95,6 +101,15 @@ export function UploadFlow({ onFinished }: { onFinished?: () => void }) {
         error instanceof UploadError
           ? error
           : new UploadError('The upload didn’t reach the server. Check your connection and try again.', 0, null);
+      if (err.code === 'PASSWORD_REQUIRED' || err.code === 'INCORRECT_PASSWORD') {
+        setPhase({
+          kind: 'password',
+          file,
+          wrongPassword: err.code === 'INCORRECT_PASSWORD',
+          message: err.message,
+        });
+        return;
+      }
       if (!mounted.current) notify(`${file.name} didn’t upload`, { description: err.message, tone: 'error' });
       setPhase({ kind: 'error', file, error: err, counts: { ...counts } });
     }
@@ -109,7 +124,14 @@ export function UploadFlow({ onFinished }: { onFinished?: () => void }) {
         exit={{ opacity: 0, y: -4, transition: { duration: 0.15 } }}
         transition={{ duration: DURATION_BASE / 1000, ease: EASE }}
       >
-        {phase.kind === 'idle' && <DropZone onFile={start} />}
+        {phase.kind === 'idle' && <DropZone onFile={(file) => start(file)} />}
+        {phase.kind === 'password' && (
+          <PasswordPrompt
+            phase={phase}
+            onSubmit={(password) => start(phase.file, password)}
+            onAnother={() => setPhase({ kind: 'idle' })}
+          />
+        )}
         {phase.kind === 'working' && <Progress phase={phase} />}
         {phase.kind === 'done' && (
           <Summary phase={phase} onAnother={() => setPhase({ kind: 'idle' })} onFinished={onFinished} />
@@ -204,6 +226,93 @@ function DropZone({ onFile }: { onFile: (file: File) => void }) {
         </p>
       )}
     </div>
+  );
+}
+
+/* ── Password prompt ───────────────────────────────────────────────────── */
+
+function PasswordPrompt({
+  phase,
+  onSubmit,
+  onAnother,
+}: {
+  phase: Extract<Phase, { kind: 'password' }>;
+  onSubmit: (password: string) => void;
+  onAnother: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [revealed, setRevealed] = useState(false);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = password;
+    if (!trimmed) return;
+    setPassword('');
+    onSubmit(trimmed);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <FileLine file={phase.file} />
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full border border-border-strong bg-surface text-muted-foreground"
+        >
+          <Lock className="size-4" strokeWidth={1.6} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[15px] font-medium">
+            {phase.wrongPassword ? 'Password didn’t match' : 'This PDF is password-protected'}
+          </p>
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            {phase.wrongPassword
+              ? phase.message
+              : 'Enter the PDF password to unlock it in memory. It’s never stored or logged.'}
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor="pdf-password" className="text-[12px] font-medium text-muted-foreground">
+          Statement password
+        </label>
+        <div className="relative">
+          <Input
+            id="pdf-password"
+            type={revealed ? 'text' : 'password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter PDF password"
+            autoComplete="off"
+            autoFocus
+            aria-invalid={phase.wrongPassword || undefined}
+            className="h-9 pr-10"
+          />
+          <button
+            type="button"
+            onClick={() => setRevealed((v) => !v)}
+            aria-label={revealed ? 'Hide password' : 'Show password'}
+            className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground"
+          >
+            {revealed ? <EyeOff className="size-4" strokeWidth={1.6} /> : <Eye className="size-4" strokeWidth={1.6} />}
+          </button>
+        </div>
+        <p className="text-[12px] text-subtle">
+          Example: SBI statements commonly use your date of birth or the last digits of your registered mobile / account number.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button type="submit" disabled={password.length === 0}>
+          Unlock & upload
+          <ArrowRight className="size-3.5" />
+        </Button>
+        <Button type="button" variant="ghost" onClick={onAnother}>
+          Choose another file
+        </Button>
+      </div>
+    </form>
   );
 }
 

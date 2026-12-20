@@ -55,7 +55,16 @@ export const MIN_TEXT_CHARS = 50;
 /** Lifetime of rawText on a statements row. */
 export const RAW_TEXT_TTL_DAYS = 14;
 
-export class IngestionError extends Error {}
+export type IngestionErrorCode = 'PASSWORD_REQUIRED' | 'INCORRECT_PASSWORD';
+
+export class IngestionError extends Error {
+  constructor(
+    message: string,
+    readonly code?: IngestionErrorCode,
+  ) {
+    super(message);
+  }
+}
 
 interface PositionedItem extends PdfTextItem {
   y: number;
@@ -102,11 +111,22 @@ function groupIntoLines(items: PositionedItem[], pageHeight: number): PdfLine[] 
   }));
 }
 
-function toIngestionError(error: unknown): IngestionError {
+export function classifyPdfError(error: unknown): IngestionError {
   const name = error instanceof Error ? error.name : '';
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? (error as { code?: unknown }).code
+      : undefined;
   if (name === 'PasswordException') {
+    if (code === pdfjs.PasswordResponses.INCORRECT_PASSWORD) {
+      return new IngestionError(
+        'That password didn’t unlock this PDF. Please check and try again.',
+        'INCORRECT_PASSWORD',
+      );
+    }
     return new IngestionError(
-      'This PDF is password-protected — unlock it and try again.',
+      'This PDF is password-protected. Enter its password to unlock it in memory.',
+      'PASSWORD_REQUIRED',
     );
   }
   return new IngestionError(
@@ -114,9 +134,13 @@ function toIngestionError(error: unknown): IngestionError {
   );
 }
 
-export async function extractText(data: Uint8Array): Promise<PdfDocumentText> {
+export async function extractText(
+  data: Uint8Array,
+  options?: { password?: string },
+): Promise<PdfDocumentText> {
   const loadingTask = pdfjs.getDocument({
-    data,
+    data: data.slice(),
+    ...(options?.password ? { password: options.password } : {}),
     standardFontDataUrl: STANDARD_FONT_DATA_URL,
     cMapUrl: CMAP_URL,
     cMapPacked: true,
@@ -127,8 +151,11 @@ export async function extractText(data: Uint8Array): Promise<PdfDocumentText> {
     try {
       pdf = await loadingTask.promise;
     } catch (error) {
-      console.error('[ingest] getDocument failed:', error);
-      throw toIngestionError(error);
+      const classified = classifyPdfError(error);
+      if (!classified.code) {
+        console.error('[ingest] getDocument failed:', error);
+      }
+      throw classified;
     }
 
     const totalPages = pdf.numPages;
@@ -165,7 +192,7 @@ export async function extractText(data: Uint8Array): Promise<PdfDocumentText> {
     } catch (error) {
       if (error instanceof IngestionError) throw error;
       console.error('[ingest] page processing failed:', error);
-      throw toIngestionError(error);
+      throw classifyPdfError(error);
     }
 
     if (pageCharCounts.reduce((a, b) => a + b, 0) < MIN_TEXT_CHARS) {

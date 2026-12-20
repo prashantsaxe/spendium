@@ -28,10 +28,13 @@ export type UploadStage =
   | { stage: 'categorizing'; total: number; matched: number }
   | { stage: 'saving'; total: number };
 
+const MAX_PDF_PASSWORD_LENGTH = 256;
+
 class UploadFailure extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: 'PASSWORD_REQUIRED' | 'INCORRECT_PASSWORD',
   ) {
     super(message);
   }
@@ -41,8 +44,8 @@ class UploadFailure extends Error {
  * POST a statement PDF. Default response: one JSON body (unchanged contract).
  * With `Accept: application/x-ndjson` the same pipeline streams one JSON line
  * per stage, then `{ stage: 'done', result }` or `{ stage: 'error', status,
- * error }`. The HTTP status is 200 once streaming starts; errors found before
- * that (auth, bad form, size, not a PDF) still return their status code.
+ * error, code? }`. The HTTP status is 200 once streaming starts; errors found
+ * before that (auth, bad form, size, not a PDF) still return their status code.
  */
 export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: req.headers });
@@ -82,6 +85,16 @@ export async function POST(req: Request) {
     );
   }
 
+  // Password is used strictly in memory for this request and never logged or stored.
+  const rawPassword = form.get('password');
+  let password: string | undefined;
+  if (typeof rawPassword === 'string' && rawPassword.length > 0) {
+    if (rawPassword.length > MAX_PDF_PASSWORD_LENGTH) {
+      return Response.json({ error: 'Password is too long.' }, { status: 400 });
+    }
+    password = rawPassword;
+  }
+
   /**  The upload lives only in memory for the lifetime of this request 
    *  it is never written to disk or any blob storage. */
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -102,10 +115,13 @@ export async function POST(req: Request) {
 
   if (!streaming) {
     try {
-      return Response.json(await ingest(bytes, userId, () => {}));
+      return Response.json(await ingest(bytes, userId, () => {}, password));
     } catch (error) {
       const failure = asFailure(error);
-      return Response.json({ error: failure.message }, { status: failure.status });
+      return Response.json(
+        { error: failure.message, ...(failure.code ? { code: failure.code } : {}) },
+        { status: failure.status },
+      );
     }
   }
 
@@ -114,11 +130,16 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (line: object) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
       try {
-        const result = await ingest(bytes, userId, send);
+        const result = await ingest(bytes, userId, send, password);
         send({ stage: 'done', result });
       } catch (error) {
         const failure = asFailure(error);
-        send({ stage: 'error', status: failure.status, error: failure.message });
+        send({
+          stage: 'error',
+          status: failure.status,
+          error: failure.message,
+          ...(failure.code ? { code: failure.code } : {}),
+        });
       } finally {
         controller.close();
       }
@@ -143,6 +164,7 @@ async function ingest(
   bytes: Uint8Array,
   userId: string,
   emit: (stage: UploadStage) => void,
+  password?: string,
 ) {
   emit({ stage: 'reading' });
   const fileHash = computeFileHash(bytes);
@@ -159,10 +181,10 @@ async function ingest(
 
   let extraction;
   try {
-    extraction = await extractText(bytes);
+    extraction = await extractText(bytes, { password });
   } catch (error) {
     if (error instanceof IngestionError) {
-      throw new UploadFailure(error.message, 422);
+      throw new UploadFailure(error.message, 422, error.code);
     }
     console.error('[ingest] extraction failed:', error);
     throw new UploadFailure('Something went wrong while reading this PDF.', 500);
